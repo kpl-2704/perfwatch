@@ -1,0 +1,42 @@
+{
+  "kind": "pagespeedonline#result",
+  "id": "https://example.com/minimal",
+  "lighthouseResult": {
+    "requestedUrl": "https://example.com/minimal",
+    "finalUrl": "https://example.com/minimal",
+    "lighthouseVersion": "12.8.2",
+    "categories": {
+      "performance": { "id": "performance", "score": 0.77 }
+    },
+    "audits": {
+      "first-contentful-paint": {
+        "id": "first-contentful-paint",
+        "title": "First Contentful Paint",
+        "score": 0.8,
+        "scoreDisplayMode": "numeric",
+        "numericValue": 1900
+      },
+      "total-blocking-time": {
+        "id": "total-blocking-time",
+        "title": "Total Blocking Time",
+        "score": 0.5,
+        "scoreDisplayMode": "error",
+        "errorMessage": "Required LongTasks gatherer did not run."
+      },
+      "cumulative-layout-shift": {
+        "id": "cumulative-layout-shift",
+        "title": "Cumulative Layout Shift",
+        "score": 0.6,
+        "scoreDisplayMode": "numeric",
+        "numericValue": 0.18
+      },
+      "legacy-opportunity": {
+        "id": "legacy-opportunity",
+        "title": "Properly size images",
+        "score": 0.4,
+        "scoreDisplayMode": "numeric",
+        "details": { "type": "opportunity", "overallSavingsMs": 600 }
+      }
+    }
+  }
+}

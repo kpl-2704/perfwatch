@@ -1,0 +1,24 @@
+{
+  "kind": "pagespeedonline#result",
+  "id": "https://example.com/missing",
+  "lighthouseResult": {
+    "requestedUrl": "https://example.com/missing",
+    "finalUrl": "https://example.com/missing",
+    "lighthouseVersion": "12.8.2",
+    "runtimeError": {
+      "code": "ERRORED_DOCUMENT_REQUEST",
+      "message": "Lighthouse was unable to reliably load the page you requested. Make sure you are testing the correct URL and that the server is properly responding to all requests. (Status code: 404)"
+    },
+    "categories": {
+      "performance": { "id": "performance", "score": null }
+    },
+    "audits": {
+      "largest-contentful-paint": {
+        "id": "largest-contentful-paint",
+        "score": null,
+        "scoreDisplayMode": "error",
+        "errorMessage": "Lighthouse was unable to reliably load the page you requested."
+      }
+    }
+  }
+}
