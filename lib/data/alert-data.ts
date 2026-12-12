@@ -9,16 +9,22 @@ import { diffResources } from "@/lib/resources/diff";
 import type { Database } from "@/lib/supabase/database.types";
 import { findBaselineRunId } from "./baseline-run";
 
+/**
+ * Where n8n should deliver the alert. Only returned over the HMAC-signed
+ * internal API (never to a browser): the Slack webhook is write-only for users.
+ */
+export type AlertDelivery = { slack_webhook_url: string | null; email: string | null };
+
 /** Everything an alert needs, loaded with the service role (n8n has no user session). */
 export async function loadAlertData(
   db: SupabaseClient<Database>,
   regressionId: string,
   kind: AlertKind,
-): Promise<AlertData | null> {
+): Promise<(AlertData & { delivery: AlertDelivery }) | null> {
   const { data: reg, error } = await db
     .from("regressions")
     .select(
-      "id, page_id, device, severity, created_at, run_id, metrics, baseline, ai, ai_status, pages!inner(url, label, projects(id, name))",
+      "id, page_id, device, severity, created_at, run_id, metrics, baseline, ai, ai_status, pages!inner(url, label, projects(id, name, slack_webhook_url, alert_email))",
     )
     .eq("id", regressionId)
     .maybeSingle();
@@ -61,5 +67,9 @@ export async function loadAlertData(
     ai: ai?.success ? ai.data : null,
     resourceChanges: baselineRunId ? diffResources(before.data, after.data, 3) : [],
     link: `${appUrl()}/projects/${project.id}/regressions/${reg.id}`,
+    delivery: {
+      slack_webhook_url: project.slack_webhook_url,
+      email: project.alert_email,
+    },
   };
 }

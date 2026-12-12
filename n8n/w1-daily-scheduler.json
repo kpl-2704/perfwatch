@@ -1,0 +1,247 @@
+{
+  "id": "PwW1Scheduler000",
+  "name": "PerfWatch W1 - Daily scheduler",
+  "nodes": [
+    {
+      "parameters": {
+        "rule": {
+          "interval": [
+            {
+              "field": "minutes",
+              "minutesInterval": 15
+            }
+          ]
+        }
+      },
+      "id": "c14fa1db-ca8a-4cf3-ae12-6bf6bd7d6148",
+      "name": "Every 15 minutes",
+      "type": "n8n-nodes-base.scheduleTrigger",
+      "typeVersion": 1.2,
+      "position": [0, 0]
+    },
+    {
+      "parameters": {
+        "mode": "manual",
+        "assignments": {
+          "assignments": [
+            {
+              "id": "4eaafad9-1569-40ae-ab16-75b81d3352db",
+              "name": "app_url",
+              "value": "http://localhost:3000",
+              "type": "string"
+            }
+          ]
+        },
+        "includeOtherFields": false,
+        "options": {}
+      },
+      "id": "56d48316-4408-43ed-af68-6dd57d71f70a",
+      "name": "Settings",
+      "type": "n8n-nodes-base.set",
+      "typeVersion": 3.4,
+      "position": [220, 0],
+      "notes": "Edit after import: app_url is your PerfWatch URL (no trailing slash), e.g. https://perfwatch.example.com",
+      "notesInFlow": true
+    },
+    {
+      "parameters": {
+        "mode": "manual",
+        "assignments": {
+          "assignments": [
+            {
+              "id": "91b3871d-8376-4691-aab0-39cf19ed3641",
+              "name": "body",
+              "value": "={{ '' }}",
+              "type": "string"
+            },
+            {
+              "id": "3780e8c1-e491-495f-a17c-efa6b46a11db",
+              "name": "to_sign",
+              "value": "={{ Math.floor(Date.now() / 1000) + '.' + ('') }}",
+              "type": "string"
+            }
+          ]
+        },
+        "includeOtherFields": true,
+        "options": {}
+      },
+      "id": "d97ad90d-aef0-4d32-a2b4-2b940ca77c2b",
+      "name": "Get due projects: sign",
+      "type": "n8n-nodes-base.set",
+      "typeVersion": 3.4,
+      "position": [440, 0]
+    },
+    {
+      "parameters": {
+        "action": "hmac",
+        "type": "SHA256",
+        "value": "={{ $json.to_sign }}",
+        "dataPropertyName": "signature",
+        "encoding": "hex"
+      },
+      "id": "ce8661ae-14ec-4a94-a90f-9609f9d75bcb",
+      "name": "Get due projects: HMAC",
+      "type": "n8n-nodes-base.crypto",
+      "typeVersion": 2,
+      "position": [660, 0],
+      "credentials": {
+        "crypto": {
+          "id": "PwCryptoSecret01",
+          "name": "PerfWatch internal API secret"
+        }
+      }
+    },
+    {
+      "parameters": {
+        "method": "GET",
+        "url": "={{ $('Settings').first().json.app_url + '/api/internal/due-projects?window=15' }}",
+        "sendHeaders": true,
+        "headerParameters": {
+          "parameters": [
+            {
+              "name": "x-perfwatch-timestamp",
+              "value": "={{ $json.to_sign.split('.')[0] }}"
+            },
+            {
+              "name": "x-perfwatch-signature",
+              "value": "={{ $json.signature }}"
+            }
+          ]
+        },
+        "options": {
+          "timeout": 30000
+        }
+      },
+      "id": "ccc38fb2-3a09-4376-a023-1d5902e552ea",
+      "name": "Get due projects",
+      "type": "n8n-nodes-base.httpRequest",
+      "typeVersion": 4.2,
+      "position": [880, 0]
+    },
+    {
+      "parameters": {
+        "mode": "manual",
+        "assignments": {
+          "assignments": [
+            {
+              "id": "da8b6d55-4e2b-498c-ad63-eb0f8f197e7e",
+              "name": "project_id",
+              "value": "={{ $json.project_id }}",
+              "type": "string"
+            },
+            {
+              "id": "9f52cf5a-f578-4ae3-a24f-7112e663ca2a",
+              "name": "trigger",
+              "value": "schedule",
+              "type": "string"
+            }
+          ]
+        },
+        "includeOtherFields": false,
+        "options": {}
+      },
+      "id": "7e38238a-b23f-4424-aff8-af8e7113467a",
+      "name": "Project input",
+      "type": "n8n-nodes-base.set",
+      "typeVersion": 3.4,
+      "position": [1100, 0]
+    },
+    {
+      "parameters": {
+        "source": "database",
+        "workflowId": {
+          "__rl": true,
+          "value": "PwW2CheckProject",
+          "mode": "id"
+        },
+        "mode": "each",
+        "options": {
+          "waitForSubWorkflow": false
+        }
+      },
+      "id": "420da326-8740-4a93-ad4a-757764f503f2",
+      "name": "Check project (W2)",
+      "type": "n8n-nodes-base.executeWorkflow",
+      "typeVersion": 1.2,
+      "position": [1320, 0]
+    }
+  ],
+  "connections": {
+    "Get due projects: sign": {
+      "main": [
+        [
+          {
+            "node": "Get due projects: HMAC",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Get due projects: HMAC": {
+      "main": [
+        [
+          {
+            "node": "Get due projects",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Every 15 minutes": {
+      "main": [
+        [
+          {
+            "node": "Settings",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Settings": {
+      "main": [
+        [
+          {
+            "node": "Get due projects: sign",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Get due projects": {
+      "main": [
+        [
+          {
+            "node": "Project input",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Project input": {
+      "main": [
+        [
+          {
+            "node": "Check project (W2)",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    }
+  },
+  "active": false,
+  "settings": {
+    "executionOrder": "v1",
+    "errorWorkflow": "PwW0ErrorHandler"
+  },
+  "pinData": {},
+  "meta": {
+    "templateCredsSetupCompleted": false
+  },
+  "tags": []
+}

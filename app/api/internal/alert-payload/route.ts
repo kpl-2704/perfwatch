@@ -8,8 +8,10 @@ import { createAdminClient } from "@/lib/supabase/admin";
 /**
  * POST /api/internal/alert-payload  (n8n W2, after check-page returns `alert`)
  * Body: {regression_id, kind: 'regression'|'recovered'}
- * Returns {slack: Block Kit JSON, email: {subject, html, text}}. n8n posts the
- * Slack JSON to the project's webhook and sends the email through Resend.
+ * Returns {slack: Block Kit JSON, email: {subject, html, text},
+ * to: {slack_webhook_url, email}}. n8n posts the Slack JSON to the project's
+ * webhook and sends the email through Resend. `to` carries the write-only
+ * Slack webhook, so this route must stay HMAC-only (never call it from a browser).
  */
 const bodySchema = z.object({
   regression_id: z.uuid(),
@@ -31,7 +33,13 @@ export const POST = withInternalAuth(async (_request, rawBody) => {
   try {
     const data = await loadAlertData(createAdminClient(), body.data.regression_id, body.data.kind);
     if (!data) return NextResponse.json({ error: "Regression not found" }, { status: 404 });
-    return NextResponse.json({ slack: formatSlack(data), email: formatEmail(data) });
+    const { delivery, ...alert } = data;
+    // `to` tells n8n where to send each payload (null = channel not set up).
+    return NextResponse.json({
+      slack: formatSlack(alert),
+      email: formatEmail(alert),
+      to: delivery,
+    });
   } catch (err) {
     console.error("alert-payload failed", err);
     return NextResponse.json({ error: "Could not build alert" }, { status: 500 });

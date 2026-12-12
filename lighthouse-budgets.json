@@ -1,0 +1,22 @@
+{
+  "$comment": "Lighthouse budgets (PRD §10). Scores are the median of `runs` runs, 0–1. Pages with auth: true need .env.local / CI secrets and use a throwaway signed-in user with the demo project; {projectId} is replaced with its id. /projects/[id] mobile performance is 0.90: its streamed table scores 93–95 locally, which was accepted on 2026-12-05.",
+  "runs": 3,
+  "pages": [
+    {
+      "path": "/",
+      "auth": false,
+      "budgets": {
+        "mobile": { "performance": 0.95, "accessibility": 1, "best-practices": 0.95, "seo": 0.95 },
+        "desktop": { "performance": 0.95, "accessibility": 1, "best-practices": 0.95, "seo": 0.95 }
+      }
+    },
+    {
+      "path": "/projects/{projectId}",
+      "auth": true,
+      "budgets": {
+        "mobile": { "performance": 0.9, "accessibility": 1, "best-practices": 0.95 },
+        "desktop": { "performance": 0.95, "accessibility": 1, "best-practices": 0.95 }
+      }
+    }
+  ]
+}

@@ -1,0 +1,89 @@
+{
+  "id": "PwW0ErrorHandler",
+  "name": "PerfWatch W0 - Error alerts",
+  "nodes": [
+    {
+      "parameters": {},
+      "id": "bbdd984e-d944-4771-a6f9-fe45239f3229",
+      "name": "Error Trigger",
+      "type": "n8n-nodes-base.errorTrigger",
+      "typeVersion": 1,
+      "position": [0, 0]
+    },
+    {
+      "parameters": {
+        "mode": "manual",
+        "assignments": {
+          "assignments": [
+            {
+              "id": "5a70e07c-5407-4bf4-a80b-53146a3c1aec",
+              "name": "admin_slack_webhook_url",
+              "value": "https://hooks.slack.com/services/REPLACE/ME/NOW",
+              "type": "string"
+            }
+          ]
+        },
+        "includeOtherFields": true,
+        "options": {}
+      },
+      "id": "06838c2a-f184-4acc-a004-e95739e794f2",
+      "name": "Settings",
+      "type": "n8n-nodes-base.set",
+      "typeVersion": 3.4,
+      "position": [220, 0],
+      "notes": "Edit after import: an incoming-webhook URL for your own admin Slack channel.",
+      "notesInFlow": true
+    },
+    {
+      "parameters": {
+        "method": "POST",
+        "url": "={{ $json.admin_slack_webhook_url }}",
+        "sendBody": true,
+        "contentType": "json",
+        "specifyBody": "json",
+        "jsonBody": "={{ JSON.stringify({ text: ':warning: PerfWatch n8n workflow \"' + ($json.workflow?.name ?? 'unknown') + '\" failed at node \"' + ($json.execution?.lastNodeExecuted ?? 'unknown') + '\": ' + ($json.execution?.error?.message ?? 'no message') + ($json.execution?.url ? '\\n' + $json.execution.url : '') }) }}",
+        "options": {
+          "timeout": 15000
+        }
+      },
+      "id": "41cd5a67-8708-439a-adc9-733c9dbd5625",
+      "name": "Post to admin Slack",
+      "type": "n8n-nodes-base.httpRequest",
+      "typeVersion": 4.2,
+      "position": [440, 0]
+    }
+  ],
+  "connections": {
+    "Error Trigger": {
+      "main": [
+        [
+          {
+            "node": "Settings",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Settings": {
+      "main": [
+        [
+          {
+            "node": "Post to admin Slack",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    }
+  },
+  "active": false,
+  "settings": {
+    "executionOrder": "v1"
+  },
+  "pinData": {},
+  "meta": {
+    "templateCredsSetupCompleted": false
+  },
+  "tags": []
+}

@@ -28,9 +28,11 @@ export default defineConfig({
     },
   ],
   webServer: {
-    command: "pnpm dev",
+    // CI tests the production build (built in an earlier step); locally, dev.
+    command: process.env.CI ? "pnpm start" : "pnpm dev",
     url: `http://localhost:${PORT}`,
-    reuseExistingServer: !process.env.CI,
+    // CI starts `pnpm start` itself (Lighthouse runs against the same server).
+    reuseExistingServer: true,
     timeout: 120_000,
   },
 });

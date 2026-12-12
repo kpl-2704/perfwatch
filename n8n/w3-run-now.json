@@ -1,0 +1,271 @@
+{
+  "id": "PwW3RunNowHook00",
+  "name": "PerfWatch W3 - Run now webhook",
+  "nodes": [
+    {
+      "parameters": {
+        "httpMethod": "POST",
+        "path": "perfwatch-run-now",
+        "responseMode": "responseNode",
+        "options": {}
+      },
+      "id": "4564a9c4-f6dd-4a56-abff-b0aabf69c7a7",
+      "name": "Run now webhook",
+      "type": "n8n-nodes-base.webhook",
+      "typeVersion": 2,
+      "position": [0, 0],
+      "webhookId": "949c8f8c-45d6-42b4-a053-f4bb00f2f69b"
+    },
+    {
+      "parameters": {
+        "mode": "manual",
+        "assignments": {
+          "assignments": [
+            {
+              "id": "5d37f94a-3267-408d-a3e3-fc9d981e4041",
+              "name": "ts",
+              "value": "={{ String($json.headers['x-perfwatch-timestamp'] ?? '') }}",
+              "type": "string"
+            },
+            {
+              "id": "51efdbfc-ddc2-4e4f-a26d-ae723773bac6",
+              "name": "received_signature",
+              "value": "={{ String($json.headers['x-perfwatch-signature'] ?? '').toLowerCase() }}",
+              "type": "string"
+            },
+            {
+              "id": "1754aacd-580a-400f-aaac-a5fe2d7e8066",
+              "name": "project_id",
+              "value": "={{ String($json.body?.project_id ?? '') }}",
+              "type": "string"
+            },
+            {
+              "id": "9ae4f236-e4c9-42aa-afe2-87121a8c7fb3",
+              "name": "to_sign",
+              "value": "={{ String($json.headers['x-perfwatch-timestamp'] ?? '') + '.' + JSON.stringify($json.body) }}",
+              "type": "string"
+            }
+          ]
+        },
+        "includeOtherFields": false,
+        "options": {}
+      },
+      "id": "f2b807a4-928d-4280-ae57-3b99e4cc7914",
+      "name": "String to sign",
+      "type": "n8n-nodes-base.set",
+      "typeVersion": 3.4,
+      "position": [220, 0]
+    },
+    {
+      "parameters": {
+        "action": "hmac",
+        "type": "SHA256",
+        "value": "={{ $json.to_sign }}",
+        "dataPropertyName": "expected",
+        "encoding": "hex"
+      },
+      "id": "e424625a-e688-4d9d-a5d7-dd7d71175657",
+      "name": "Expected HMAC",
+      "type": "n8n-nodes-base.crypto",
+      "typeVersion": 2,
+      "position": [440, 0],
+      "credentials": {
+        "crypto": {
+          "id": "PwCryptoSecret01",
+          "name": "PerfWatch internal API secret"
+        }
+      }
+    },
+    {
+      "parameters": {
+        "conditions": {
+          "options": {
+            "caseSensitive": true,
+            "leftValue": "",
+            "typeValidation": "strict",
+            "version": 2
+          },
+          "conditions": [
+            {
+              "id": "1167ba71-c687-4d23-a3c5-cd9b19da6748",
+              "leftValue": "={{ $json.received_signature.length === 64 && $json.expected === $json.received_signature && Math.abs(Math.floor(Date.now() / 1000) - Number($json.ts)) <= 300 && /^[0-9a-f-]{36}$/i.test($json.project_id) }}",
+              "rightValue": "",
+              "operator": {
+                "type": "boolean",
+                "operation": "true",
+                "singleValue": true
+              }
+            }
+          ],
+          "combinator": "and"
+        },
+        "options": {}
+      },
+      "id": "83812acc-04f7-48a8-a9cb-30a8cdc015bd",
+      "name": "Valid and fresh?",
+      "type": "n8n-nodes-base.if",
+      "typeVersion": 2.2,
+      "position": [660, 0]
+    },
+    {
+      "parameters": {
+        "respondWith": "json",
+        "responseBody": "{\n  \"accepted\": true\n}",
+        "options": {
+          "responseCode": 202
+        }
+      },
+      "id": "9568b309-4bd2-4fca-aa73-b6b3fd0f244f",
+      "name": "Respond 202",
+      "type": "n8n-nodes-base.respondToWebhook",
+      "typeVersion": 1.1,
+      "position": [880, -100]
+    },
+    {
+      "parameters": {
+        "respondWith": "json",
+        "responseBody": "{\n  \"error\": \"Unauthorized\"\n}",
+        "options": {
+          "responseCode": 401
+        }
+      },
+      "id": "26cbc6b7-a73d-4fd0-afe8-2d55f6d75aad",
+      "name": "Respond 401",
+      "type": "n8n-nodes-base.respondToWebhook",
+      "typeVersion": 1.1,
+      "position": [880, 100]
+    },
+    {
+      "parameters": {
+        "mode": "manual",
+        "assignments": {
+          "assignments": [
+            {
+              "id": "88ac9063-6e74-449f-a11c-61c5c652753a",
+              "name": "project_id",
+              "value": "={{ $('Valid and fresh?').item.json.project_id }}",
+              "type": "string"
+            },
+            {
+              "id": "38791d03-2c5f-44d4-aac2-f1eccb0bf72c",
+              "name": "trigger",
+              "value": "manual",
+              "type": "string"
+            }
+          ]
+        },
+        "includeOtherFields": false,
+        "options": {}
+      },
+      "id": "2312ee2c-6daa-41eb-ac36-4e09bf72b8c5",
+      "name": "Project input",
+      "type": "n8n-nodes-base.set",
+      "typeVersion": 3.4,
+      "position": [1100, -100]
+    },
+    {
+      "parameters": {
+        "source": "database",
+        "workflowId": {
+          "__rl": true,
+          "value": "PwW2CheckProject",
+          "mode": "id"
+        },
+        "mode": "once",
+        "options": {
+          "waitForSubWorkflow": false
+        }
+      },
+      "id": "844d97a3-bca1-463d-a251-c00b7c33440d",
+      "name": "Check project (W2)",
+      "type": "n8n-nodes-base.executeWorkflow",
+      "typeVersion": 1.2,
+      "position": [1320, -100]
+    }
+  ],
+  "connections": {
+    "Run now webhook": {
+      "main": [
+        [
+          {
+            "node": "String to sign",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "String to sign": {
+      "main": [
+        [
+          {
+            "node": "Expected HMAC",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Expected HMAC": {
+      "main": [
+        [
+          {
+            "node": "Valid and fresh?",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Valid and fresh?": {
+      "main": [
+        [
+          {
+            "node": "Respond 202",
+            "type": "main",
+            "index": 0
+          }
+        ],
+        [
+          {
+            "node": "Respond 401",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Respond 202": {
+      "main": [
+        [
+          {
+            "node": "Project input",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Project input": {
+      "main": [
+        [
+          {
+            "node": "Check project (W2)",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    }
+  },
+  "active": false,
+  "settings": {
+    "executionOrder": "v1",
+    "errorWorkflow": "PwW0ErrorHandler"
+  },
+  "pinData": {},
+  "meta": {
+    "templateCredsSetupCompleted": false
+  },
+  "tags": []
+}

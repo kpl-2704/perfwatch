@@ -198,6 +198,36 @@ test.describe("behaviour", () => {
     await expect(page.getByText("TBT rose from 260 ms to 900 ms.")).toBeVisible();
   });
 
+  test("create a project through the form, then delete it", async ({ page }) => {
+    await page.goto("/projects/new");
+    await page.getByLabel("Project name").fill("E2E Shop");
+    await page.getByLabel("Site URL").fill("https://example.org");
+    await page.getByLabel("Pages to monitor").fill("/\n/about\nhttps://evil.example.com/x");
+    await page.getByRole("button", { name: "Create project" }).click();
+    // Pages must be on the site's origin.
+    await expect(
+      page.getByText(/Not on https:\/\/example\.org: https:\/\/evil\.example\.com\/x/),
+    ).toBeVisible();
+
+    await page.getByLabel("Pages to monitor").fill("/\n/about");
+    await page.getByLabel("Desktop").check();
+    await page.getByRole("button", { name: "Create project" }).click();
+    await expect(page.getByRole("heading", { level: 1, name: "E2E Shop" })).toBeVisible({
+      timeout: 20_000,
+    });
+    // 2 pages × 2 devices, no runs yet.
+    await expect(page.getByRole("row", { name: /No data/ })).toHaveCount(4);
+
+    await page.getByRole("link", { name: "Settings" }).click();
+    const del = page.getByRole("button", { name: "Delete project" });
+    await expect(del).toBeDisabled();
+    await page.getByLabel(/Type E2E Shop to confirm/).fill("E2E Shop");
+    await del.click();
+    await expect(page).toHaveURL(/\/projects$/, { timeout: 20_000 });
+    await expect(page.getByRole("link", { name: /E2E Shop/ })).toHaveCount(0);
+    await expect(page.getByRole("link", { name: /Demo Store/ })).toBeVisible();
+  });
+
   test("Mark fixed closes an open regression", async ({ page }) => {
     await page.goto(`/projects/${s!.projectId}/regressions/${s!.blogRegressionId}`);
     await page.getByRole("button", { name: "Mark fixed" }).click();

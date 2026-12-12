@@ -17,6 +17,8 @@
     "test:integration": "vitest run --config vitest.rls.config.mts",
     "simulate:regression": "tsx --conditions=react-server scripts/simulate-regression.ts",
     "explain:regression": "tsx --conditions=react-server scripts/explain-regression.ts",
+    "lighthouse:budget": "tsx scripts/lighthouse-budget.ts",
+    "n8n:generate": "tsx scripts/generate-n8n-workflows.ts",
     "e2e": "playwright test",
     "db:seed": "tsx scripts/seed.ts"
   },

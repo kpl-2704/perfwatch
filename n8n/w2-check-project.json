@@ -1,0 +1,916 @@
+{
+  "id": "PwW2CheckProject",
+  "name": "PerfWatch W2 - Check project",
+  "nodes": [
+    {
+      "parameters": {
+        "inputSource": "passthrough"
+      },
+      "id": "78bf36fb-a053-427d-abdd-2e27e31dc236",
+      "name": "When called by W1/W3",
+      "type": "n8n-nodes-base.executeWorkflowTrigger",
+      "typeVersion": 1.1,
+      "position": [0, 300]
+    },
+    {
+      "parameters": {
+        "mode": "manual",
+        "assignments": {
+          "assignments": [
+            {
+              "id": "4eaafad9-1569-40ae-ab16-75b81d3352db",
+              "name": "app_url",
+              "value": "http://localhost:3000",
+              "type": "string"
+            },
+            {
+              "id": "7815da36-2692-4fec-a5da-2caf1a57ac3e",
+              "name": "email_from",
+              "value": "PerfWatch <alerts@example.com>",
+              "type": "string"
+            }
+          ]
+        },
+        "includeOtherFields": true,
+        "options": {}
+      },
+      "id": "ce381f84-b158-4177-af4b-2f244c32582b",
+      "name": "Settings",
+      "type": "n8n-nodes-base.set",
+      "typeVersion": 3.4,
+      "position": [220, 300],
+      "notes": "Edit after import: app_url is your PerfWatch URL (no trailing slash), e.g. https://perfwatch.example.com. email_from must be a sender on a domain verified in Resend.",
+      "notesInFlow": true
+    },
+    {
+      "parameters": {
+        "mode": "manual",
+        "assignments": {
+          "assignments": [
+            {
+              "id": "91b3871d-8376-4691-aab0-39cf19ed3641",
+              "name": "body",
+              "value": "={{ '' }}",
+              "type": "string"
+            },
+            {
+              "id": "3780e8c1-e491-495f-a17c-efa6b46a11db",
+              "name": "to_sign",
+              "value": "={{ Math.floor(Date.now() / 1000) + '.' + ('') }}",
+              "type": "string"
+            }
+          ]
+        },
+        "includeOtherFields": true,
+        "options": {}
+      },
+      "id": "a2c5650a-074b-4af2-a0bc-e5e32d367d87",
+      "name": "Get project pages: sign",
+      "type": "n8n-nodes-base.set",
+      "typeVersion": 3.4,
+      "position": [440, 300]
+    },
+    {
+      "parameters": {
+        "action": "hmac",
+        "type": "SHA256",
+        "value": "={{ $json.to_sign }}",
+        "dataPropertyName": "signature",
+        "encoding": "hex"
+      },
+      "id": "03b6d53f-bb0f-4eba-a755-82e0df47dbbc",
+      "name": "Get project pages: HMAC",
+      "type": "n8n-nodes-base.crypto",
+      "typeVersion": 2,
+      "position": [660, 300],
+      "credentials": {
+        "crypto": {
+          "id": "PwCryptoSecret01",
+          "name": "PerfWatch internal API secret"
+        }
+      }
+    },
+    {
+      "parameters": {
+        "method": "GET",
+        "url": "={{ $('Settings').first().json.app_url + '/api/internal/project-pages?project_id=' + encodeURIComponent($('Settings').first().json.project_id) }}",
+        "sendHeaders": true,
+        "headerParameters": {
+          "parameters": [
+            {
+              "name": "x-perfwatch-timestamp",
+              "value": "={{ $json.to_sign.split('.')[0] }}"
+            },
+            {
+              "name": "x-perfwatch-signature",
+              "value": "={{ $json.signature }}"
+            }
+          ]
+        },
+        "options": {
+          "timeout": 30000
+        }
+      },
+      "id": "cce8f8ce-56d5-4ec0-a6fc-25cdf6002330",
+      "name": "Get project pages",
+      "type": "n8n-nodes-base.httpRequest",
+      "typeVersion": 4.2,
+      "position": [880, 300]
+    },
+    {
+      "parameters": {
+        "batchSize": 1,
+        "options": {}
+      },
+      "id": "07302492-866c-46ef-af07-86da85a83407",
+      "name": "For each page",
+      "type": "n8n-nodes-base.splitInBatches",
+      "typeVersion": 3,
+      "position": [1100, 300]
+    },
+    {
+      "parameters": {},
+      "id": "22d6ed66-e6e3-459c-aefc-7fc97655497c",
+      "name": "Done",
+      "type": "n8n-nodes-base.noOp",
+      "typeVersion": 1,
+      "position": [1320, 120]
+    },
+    {
+      "parameters": {
+        "mode": "manual",
+        "assignments": {
+          "assignments": [
+            {
+              "id": "3d406700-f7ab-4b72-ac83-c1c5c4d6efa5",
+              "name": "body",
+              "value": "={{ JSON.stringify(Object.assign({ page_id: $json.page_id, device: $json.device, trigger: $('Settings').first().json.trigger || 'schedule' }, $('Settings').first().json.deploy_id ? { deploy_id: $('Settings').first().json.deploy_id } : {})) }}",
+              "type": "string"
+            },
+            {
+              "id": "0ca9f9ee-fd59-4b49-a67f-21f0765019e2",
+              "name": "to_sign",
+              "value": "={{ Math.floor(Date.now() / 1000) + '.' + (JSON.stringify(Object.assign({ page_id: $json.page_id, device: $json.device, trigger: $('Settings').first().json.trigger || 'schedule' }, $('Settings').first().json.deploy_id ? { deploy_id: $('Settings').first().json.deploy_id } : {}))) }}",
+              "type": "string"
+            }
+          ]
+        },
+        "includeOtherFields": true,
+        "options": {}
+      },
+      "id": "7dd1c583-4d92-4ce4-a961-7007575bc335",
+      "name": "Check page: sign",
+      "type": "n8n-nodes-base.set",
+      "typeVersion": 3.4,
+      "position": [1320, 300]
+    },
+    {
+      "parameters": {
+        "action": "hmac",
+        "type": "SHA256",
+        "value": "={{ $json.to_sign }}",
+        "dataPropertyName": "signature",
+        "encoding": "hex"
+      },
+      "id": "762604b4-c5d6-4f32-aa40-3dde3e4ebe48",
+      "name": "Check page: HMAC",
+      "type": "n8n-nodes-base.crypto",
+      "typeVersion": 2,
+      "position": [1540, 300],
+      "credentials": {
+        "crypto": {
+          "id": "PwCryptoSecret01",
+          "name": "PerfWatch internal API secret"
+        }
+      }
+    },
+    {
+      "parameters": {
+        "method": "POST",
+        "url": "={{ $('Settings').first().json.app_url + '/api/internal/check-page' }}",
+        "sendHeaders": true,
+        "headerParameters": {
+          "parameters": [
+            {
+              "name": "x-perfwatch-timestamp",
+              "value": "={{ $json.to_sign.split('.')[0] }}"
+            },
+            {
+              "name": "x-perfwatch-signature",
+              "value": "={{ $json.signature }}"
+            }
+          ]
+        },
+        "options": {
+          "timeout": 180000
+        },
+        "sendBody": true,
+        "contentType": "raw",
+        "rawContentType": "application/json",
+        "body": "={{ $json.body }}"
+      },
+      "id": "7d7dd3ad-a91a-40b7-a5a9-e55fffe7b386",
+      "name": "Check page",
+      "type": "n8n-nodes-base.httpRequest",
+      "typeVersion": 4.2,
+      "position": [1760, 300],
+      "onError": "continueRegularOutput"
+    },
+    {
+      "parameters": {
+        "resume": "timeInterval",
+        "amount": 1,
+        "unit": "seconds"
+      },
+      "id": "1aa849ff-66b7-4400-a2c7-70e769733b31",
+      "name": "Wait 1 s",
+      "type": "n8n-nodes-base.wait",
+      "typeVersion": 1.1,
+      "position": [1980, 300],
+      "webhookId": "779f71c3-96ab-432b-ad1d-ef91b86ec077"
+    },
+    {
+      "parameters": {
+        "conditions": {
+          "options": {
+            "caseSensitive": true,
+            "leftValue": "",
+            "typeValidation": "strict",
+            "version": 2
+          },
+          "conditions": [
+            {
+              "id": "f31b697d-94d7-42b3-a399-0e970eacbdb5",
+              "leftValue": "={{ Boolean($json.alert && $json.regression_id) }}",
+              "rightValue": "",
+              "operator": {
+                "type": "boolean",
+                "operation": "true",
+                "singleValue": true
+              }
+            }
+          ],
+          "combinator": "and"
+        },
+        "options": {}
+      },
+      "id": "4facc816-7d94-4b40-a2ac-19635a8288bf",
+      "name": "Alert to send?",
+      "type": "n8n-nodes-base.if",
+      "typeVersion": 2.2,
+      "position": [2200, 300]
+    },
+    {
+      "parameters": {
+        "mode": "manual",
+        "assignments": {
+          "assignments": [
+            {
+              "id": "43897cf8-dddb-4f67-a5c6-b30bc10538e0",
+              "name": "body",
+              "value": "={{ JSON.stringify({ regression_id: $json.regression_id, kind: $json.alert.kind }) }}",
+              "type": "string"
+            },
+            {
+              "id": "0b4d33fd-d56d-498f-a925-b8ba10a763dc",
+              "name": "to_sign",
+              "value": "={{ Math.floor(Date.now() / 1000) + '.' + (JSON.stringify({ regression_id: $json.regression_id, kind: $json.alert.kind })) }}",
+              "type": "string"
+            }
+          ]
+        },
+        "includeOtherFields": true,
+        "options": {}
+      },
+      "id": "9c691ee2-b6ca-4c79-a4ae-c6cd0c6470ec",
+      "name": "Get alert payload: sign",
+      "type": "n8n-nodes-base.set",
+      "typeVersion": 3.4,
+      "position": [2420, 200]
+    },
+    {
+      "parameters": {
+        "action": "hmac",
+        "type": "SHA256",
+        "value": "={{ $json.to_sign }}",
+        "dataPropertyName": "signature",
+        "encoding": "hex"
+      },
+      "id": "3a27ad3b-8152-4d55-aa4f-2d1a782c983e",
+      "name": "Get alert payload: HMAC",
+      "type": "n8n-nodes-base.crypto",
+      "typeVersion": 2,
+      "position": [2640, 200],
+      "credentials": {
+        "crypto": {
+          "id": "PwCryptoSecret01",
+          "name": "PerfWatch internal API secret"
+        }
+      }
+    },
+    {
+      "parameters": {
+        "method": "POST",
+        "url": "={{ $('Settings').first().json.app_url + '/api/internal/alert-payload' }}",
+        "sendHeaders": true,
+        "headerParameters": {
+          "parameters": [
+            {
+              "name": "x-perfwatch-timestamp",
+              "value": "={{ $json.to_sign.split('.')[0] }}"
+            },
+            {
+              "name": "x-perfwatch-signature",
+              "value": "={{ $json.signature }}"
+            }
+          ]
+        },
+        "options": {
+          "timeout": 30000
+        },
+        "sendBody": true,
+        "contentType": "raw",
+        "rawContentType": "application/json",
+        "body": "={{ $json.body }}"
+      },
+      "id": "ceab88ab-409a-43d3-ac2c-8c62efe426c6",
+      "name": "Get alert payload",
+      "type": "n8n-nodes-base.httpRequest",
+      "typeVersion": 4.2,
+      "position": [2860, 200]
+    },
+    {
+      "parameters": {
+        "conditions": {
+          "options": {
+            "caseSensitive": true,
+            "leftValue": "",
+            "typeValidation": "strict",
+            "version": 2
+          },
+          "conditions": [
+            {
+              "id": "926a6300-16e7-41dc-ae8c-ecdaca124593",
+              "leftValue": "={{ Boolean($('Get alert payload').item.json.to && $('Get alert payload').item.json.to.slack_webhook_url) }}",
+              "rightValue": "",
+              "operator": {
+                "type": "boolean",
+                "operation": "true",
+                "singleValue": true
+              }
+            }
+          ],
+          "combinator": "and"
+        },
+        "options": {}
+      },
+      "id": "3c8e67b0-922f-4bc7-ae1e-61b02f47c1a1",
+      "name": "Slack set up?",
+      "type": "n8n-nodes-base.if",
+      "typeVersion": 2.2,
+      "position": [3080, 200]
+    },
+    {
+      "parameters": {
+        "method": "POST",
+        "url": "={{ $('Get alert payload').item.json.to.slack_webhook_url }}",
+        "sendBody": true,
+        "contentType": "json",
+        "specifyBody": "json",
+        "jsonBody": "={{ JSON.stringify($('Get alert payload').item.json.slack) }}",
+        "options": {
+          "timeout": 15000
+        }
+      },
+      "id": "86941f02-88d0-4b2e-acc4-141b97ed1aab",
+      "name": "Send Slack alert",
+      "type": "n8n-nodes-base.httpRequest",
+      "typeVersion": 4.2,
+      "position": [3300, 100],
+      "onError": "continueRegularOutput"
+    },
+    {
+      "parameters": {
+        "mode": "manual",
+        "assignments": {
+          "assignments": [
+            {
+              "id": "87f35244-2bec-44a9-a007-9adc614bd9ab",
+              "name": "body",
+              "value": "={{ JSON.stringify({ regression_id: $('Alert to send?').item.json.regression_id, kind: $('Alert to send?').item.json.alert.kind, channel: 'slack', ok: !$json.error }) }}",
+              "type": "string"
+            },
+            {
+              "id": "5895bb04-d027-47ac-a918-369f1d4a514e",
+              "name": "to_sign",
+              "value": "={{ Math.floor(Date.now() / 1000) + '.' + (JSON.stringify({ regression_id: $('Alert to send?').item.json.regression_id, kind: $('Alert to send?').item.json.alert.kind, channel: 'slack', ok: !$json.error })) }}",
+              "type": "string"
+            }
+          ]
+        },
+        "includeOtherFields": true,
+        "options": {}
+      },
+      "id": "764b3c8b-8f7e-4435-a460-4fcf5f2d47e5",
+      "name": "Log Slack delivery: sign",
+      "type": "n8n-nodes-base.set",
+      "typeVersion": 3.4,
+      "position": [3520, 100]
+    },
+    {
+      "parameters": {
+        "action": "hmac",
+        "type": "SHA256",
+        "value": "={{ $json.to_sign }}",
+        "dataPropertyName": "signature",
+        "encoding": "hex"
+      },
+      "id": "997eca31-7eb3-4f6b-a95f-f1595e3d4f60",
+      "name": "Log Slack delivery: HMAC",
+      "type": "n8n-nodes-base.crypto",
+      "typeVersion": 2,
+      "position": [3740, 100],
+      "credentials": {
+        "crypto": {
+          "id": "PwCryptoSecret01",
+          "name": "PerfWatch internal API secret"
+        }
+      }
+    },
+    {
+      "parameters": {
+        "method": "POST",
+        "url": "={{ $('Settings').first().json.app_url + '/api/internal/alert-log' }}",
+        "sendHeaders": true,
+        "headerParameters": {
+          "parameters": [
+            {
+              "name": "x-perfwatch-timestamp",
+              "value": "={{ $json.to_sign.split('.')[0] }}"
+            },
+            {
+              "name": "x-perfwatch-signature",
+              "value": "={{ $json.signature }}"
+            }
+          ]
+        },
+        "options": {
+          "timeout": 30000
+        },
+        "sendBody": true,
+        "contentType": "raw",
+        "rawContentType": "application/json",
+        "body": "={{ $json.body }}"
+      },
+      "id": "09fbac3b-f957-43d2-a508-c64fcc0e49ae",
+      "name": "Log Slack delivery",
+      "type": "n8n-nodes-base.httpRequest",
+      "typeVersion": 4.2,
+      "position": [3960, 100],
+      "onError": "continueRegularOutput"
+    },
+    {
+      "parameters": {
+        "conditions": {
+          "options": {
+            "caseSensitive": true,
+            "leftValue": "",
+            "typeValidation": "strict",
+            "version": 2
+          },
+          "conditions": [
+            {
+              "id": "e5814f9b-83ec-4645-ae1b-841f4c697fa2",
+              "leftValue": "={{ Boolean($('Get alert payload').item.json.to && $('Get alert payload').item.json.to.email) }}",
+              "rightValue": "",
+              "operator": {
+                "type": "boolean",
+                "operation": "true",
+                "singleValue": true
+              }
+            }
+          ],
+          "combinator": "and"
+        },
+        "options": {}
+      },
+      "id": "4dd112de-ab2e-4e4a-aa84-c466342cbbaa",
+      "name": "Email set up?",
+      "type": "n8n-nodes-base.if",
+      "typeVersion": 2.2,
+      "position": [4180, 300]
+    },
+    {
+      "parameters": {
+        "method": "POST",
+        "url": "https://api.resend.com/emails",
+        "authentication": "genericCredentialType",
+        "genericAuthType": "httpHeaderAuth",
+        "sendBody": true,
+        "contentType": "json",
+        "specifyBody": "json",
+        "jsonBody": "={{ JSON.stringify({ from: $('Settings').first().json.email_from, to: [$('Get alert payload').item.json.to.email], subject: $('Get alert payload').item.json.email.subject, html: $('Get alert payload').item.json.email.html, text: $('Get alert payload').item.json.email.text }) }}",
+        "options": {
+          "timeout": 15000
+        }
+      },
+      "id": "c22a9508-b836-4984-a142-9f4cc07629e6",
+      "name": "Send email (Resend)",
+      "type": "n8n-nodes-base.httpRequest",
+      "typeVersion": 4.2,
+      "position": [4400, 200],
+      "onError": "continueRegularOutput",
+      "credentials": {
+        "httpHeaderAuth": {
+          "id": "PwResendApiKey01",
+          "name": "Resend API key"
+        }
+      }
+    },
+    {
+      "parameters": {
+        "mode": "manual",
+        "assignments": {
+          "assignments": [
+            {
+              "id": "127b09f3-26a6-47f9-a792-c4a7e464f5d7",
+              "name": "body",
+              "value": "={{ JSON.stringify({ regression_id: $('Alert to send?').item.json.regression_id, kind: $('Alert to send?').item.json.alert.kind, channel: 'email', ok: !$json.error }) }}",
+              "type": "string"
+            },
+            {
+              "id": "8d4f4e8c-d1a6-42fe-a405-2dfb3764824b",
+              "name": "to_sign",
+              "value": "={{ Math.floor(Date.now() / 1000) + '.' + (JSON.stringify({ regression_id: $('Alert to send?').item.json.regression_id, kind: $('Alert to send?').item.json.alert.kind, channel: 'email', ok: !$json.error })) }}",
+              "type": "string"
+            }
+          ]
+        },
+        "includeOtherFields": true,
+        "options": {}
+      },
+      "id": "a209f1aa-340c-48ba-a220-7f0bce8ca0d4",
+      "name": "Log email delivery: sign",
+      "type": "n8n-nodes-base.set",
+      "typeVersion": 3.4,
+      "position": [4620, 200]
+    },
+    {
+      "parameters": {
+        "action": "hmac",
+        "type": "SHA256",
+        "value": "={{ $json.to_sign }}",
+        "dataPropertyName": "signature",
+        "encoding": "hex"
+      },
+      "id": "cfd5cd22-ec0b-4e05-a780-3e64a75e0692",
+      "name": "Log email delivery: HMAC",
+      "type": "n8n-nodes-base.crypto",
+      "typeVersion": 2,
+      "position": [4840, 200],
+      "credentials": {
+        "crypto": {
+          "id": "PwCryptoSecret01",
+          "name": "PerfWatch internal API secret"
+        }
+      }
+    },
+    {
+      "parameters": {
+        "method": "POST",
+        "url": "={{ $('Settings').first().json.app_url + '/api/internal/alert-log' }}",
+        "sendHeaders": true,
+        "headerParameters": {
+          "parameters": [
+            {
+              "name": "x-perfwatch-timestamp",
+              "value": "={{ $json.to_sign.split('.')[0] }}"
+            },
+            {
+              "name": "x-perfwatch-signature",
+              "value": "={{ $json.signature }}"
+            }
+          ]
+        },
+        "options": {
+          "timeout": 30000
+        },
+        "sendBody": true,
+        "contentType": "raw",
+        "rawContentType": "application/json",
+        "body": "={{ $json.body }}"
+      },
+      "id": "48db108d-c224-4b2d-aac6-4ac34acb7472",
+      "name": "Log email delivery",
+      "type": "n8n-nodes-base.httpRequest",
+      "typeVersion": 4.2,
+      "position": [5060, 200],
+      "onError": "continueRegularOutput"
+    }
+  ],
+  "connections": {
+    "Get project pages: sign": {
+      "main": [
+        [
+          {
+            "node": "Get project pages: HMAC",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Get project pages: HMAC": {
+      "main": [
+        [
+          {
+            "node": "Get project pages",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Check page: sign": {
+      "main": [
+        [
+          {
+            "node": "Check page: HMAC",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Check page: HMAC": {
+      "main": [
+        [
+          {
+            "node": "Check page",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Get alert payload: sign": {
+      "main": [
+        [
+          {
+            "node": "Get alert payload: HMAC",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Get alert payload: HMAC": {
+      "main": [
+        [
+          {
+            "node": "Get alert payload",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Log Slack delivery: sign": {
+      "main": [
+        [
+          {
+            "node": "Log Slack delivery: HMAC",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Log Slack delivery: HMAC": {
+      "main": [
+        [
+          {
+            "node": "Log Slack delivery",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Log email delivery: sign": {
+      "main": [
+        [
+          {
+            "node": "Log email delivery: HMAC",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Log email delivery: HMAC": {
+      "main": [
+        [
+          {
+            "node": "Log email delivery",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "When called by W1/W3": {
+      "main": [
+        [
+          {
+            "node": "Settings",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Settings": {
+      "main": [
+        [
+          {
+            "node": "Get project pages: sign",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Get project pages": {
+      "main": [
+        [
+          {
+            "node": "For each page",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "For each page": {
+      "main": [
+        [
+          {
+            "node": "Done",
+            "type": "main",
+            "index": 0
+          }
+        ],
+        [
+          {
+            "node": "Check page: sign",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Check page": {
+      "main": [
+        [
+          {
+            "node": "Wait 1 s",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Wait 1 s": {
+      "main": [
+        [
+          {
+            "node": "Alert to send?",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Alert to send?": {
+      "main": [
+        [
+          {
+            "node": "Get alert payload: sign",
+            "type": "main",
+            "index": 0
+          }
+        ],
+        [
+          {
+            "node": "For each page",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Get alert payload": {
+      "main": [
+        [
+          {
+            "node": "Slack set up?",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Slack set up?": {
+      "main": [
+        [
+          {
+            "node": "Send Slack alert",
+            "type": "main",
+            "index": 0
+          }
+        ],
+        [
+          {
+            "node": "Email set up?",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Send Slack alert": {
+      "main": [
+        [
+          {
+            "node": "Log Slack delivery: sign",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Log Slack delivery": {
+      "main": [
+        [
+          {
+            "node": "Email set up?",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Email set up?": {
+      "main": [
+        [
+          {
+            "node": "Send email (Resend)",
+            "type": "main",
+            "index": 0
+          }
+        ],
+        [
+          {
+            "node": "For each page",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Send email (Resend)": {
+      "main": [
+        [
+          {
+            "node": "Log email delivery: sign",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Log email delivery": {
+      "main": [
+        [
+          {
+            "node": "For each page",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    }
+  },
+  "active": false,
+  "settings": {
+    "executionOrder": "v1",
+    "errorWorkflow": "PwW0ErrorHandler",
+    "callerPolicy": "workflowsFromSameOwner"
+  },
+  "pinData": {},
+  "meta": {
+    "templateCredsSetupCompleted": false
+  },
+  "tags": []
+}

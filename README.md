@@ -1,88 +1,145 @@
 # PerfWatch
 
-Free, self-hostable web performance monitor. See [PRD.md](PRD.md) for the full spec.
+A free, self-hostable web performance monitor for freelancers, agencies and small teams.
 
-**Status:** Phase 1 (foundation) of the build plan in PRD §12.
+- Runs Google **PageSpeed Insights** on your pages every day (and on demand).
+- Detects **real regressions** and ignores run-to-run noise: every suspect check is re-run twice
+  and compared with the page's own baseline.
+- Explains each regression **in plain English** with Gemini: what got worse, the likely cause,
+  the fix and a code hint.
+- Alerts you on **Slack and email**, and shows everything in an accessible dashboard.
 
-## Stack
+> Homepage got slower after today's deploy (91 → 64). LCP went from 1.8 s to 4.2 s because
+> `banner-diwali.png` is 2.4 MB (was 140 KB). Fix: convert to WebP and add `fetchpriority="high"`.
 
-Next.js 16 (App Router, Cache Components, `proxy.ts`), TypeScript strict, Tailwind v4,
-shadcn/ui (Base UI), Supabase (`@supabase/ssr`), Zod, Vitest, Playwright + axe, pnpm.
+| Project overview                                                                              | Page trends                                                                                                |
+| --------------------------------------------------------------------------------------------- | ---------------------------------------------------------------------------------------------------------- |
+| ![Project overview with scores, ratings and 30-day sparklines](docs/screenshots/overview.png) | ![Page detail with trend charts, rating bands and a regression marker](public/screenshots/page-detail.png) |
 
-## Local setup
+![A regression with the AI explanation, before/after table and resource diff](docs/screenshots/regression.png)
 
-Requires Node **22.13+** and pnpm (`npm install -g pnpm`).
+## How it works
 
-1. `pnpm install`
-2. Create a Supabase project ([hosted](https://supabase.com/dashboard) or local with the Supabase CLI + Docker).
-3. Apply the schema: run `supabase/migrations/*.sql` in the SQL editor, or `pnpm dlx supabase db push`.
-4. `cp .env.example .env.local` and fill in `NEXT_PUBLIC_SUPABASE_URL`,
-   `NEXT_PUBLIC_SUPABASE_ANON_KEY`, `SUPABASE_SERVICE_ROLE_KEY` and `APP_URL`.
-5. In Supabase **Authentication → URL Configuration**, set the Site URL to your `APP_URL` and add
-   `http://localhost:3000/auth/callback` to Redirect URLs.
-6. GitHub sign-in: create a GitHub OAuth app with callback
-   `https://<project-ref>.supabase.co/auth/v1/callback`, then enable the GitHub provider in
-   **Authentication → Providers** with its client ID and secret.
-7. Seed demo data: `pnpm db:seed` (or `pnpm db:seed -- --email you@example.com` to attach the demo
-   project to an inbox you can receive a magic link at).
-8. `pnpm dev` → http://localhost:3000, sign in, and `/projects` shows the seeded “Demo Store”.
+All the logic lives in the Next.js app as typed, tested TypeScript. n8n only orchestrates:
+schedules, loops, waits and alert delivery.
+
+```mermaid
+flowchart LR
+  subgraph n8n["n8n (VPS, Docker + HTTPS)"]
+    W1["W1 · every 15 min"] --> W2["W2 · check project"]
+    W3["W3 · run-now webhook"] --> W2
+    W2 --> D["Slack + Resend<br/>alert delivery"]
+    W0["W0 · error alerts"]
+  end
+  subgraph app["PerfWatch app (Next.js on Vercel)"]
+    API["/api/internal/*<br/>HMAC-signed"]
+    UI["Dashboard"]
+    RUN["/api/projects/[id]/run"]
+  end
+  W1 -- due-projects --> API
+  W2 -- "project-pages · check-page<br/>alert-payload · alert-log" --> API
+  API --> PSI["Google PageSpeed"]
+  API --> AI["Gemini"]
+  API --> DB[("Supabase Postgres<br/>row-level security")]
+  UI --> DB
+  RUN -- signed --> W3
+```
+
+1. **W1** asks the app which projects are due (their daily check time, in their time zone, falls
+   in the current 15-minute window) and starts **W2** for each.
+2. **W2** checks one page at a time: `check-page` runs PageSpeed, saves the run and its top 20
+   resources, and runs detection. A suspect result triggers two confirmation runs; if the median
+   still crosses a threshold, the regression is recorded (or the open one updated), Gemini explains
+   it, and W2 delivers the alert and logs it.
+3. **Run now** in the dashboard posts a signed request to **W3**, which starts W2 the same way.
+4. When the median of the last three checks is back within every threshold, the regression closes
+   itself and a "recovered" alert goes out.
+
+Every request to `/api/internal/*` carries an HMAC-SHA256 signature over `timestamp.body` and is
+rejected if it's older than 5 minutes.
+
+## Run it locally
+
+Requires **Node 22.13+** and **pnpm**.
+
+```sh
+pnpm install
+cp .env.example .env.local   # fill in Supabase, PageSpeed, Gemini and INTERNAL_API_SECRET
+pnpm db:seed -- --email you@example.com
+pnpm dev                     # http://localhost:3000
+```
+
+Before the first run, create a Supabase project, run `supabase/migrations/*.sql` in its SQL editor
+and add `http://localhost:3000/auth/callback` to its redirect URLs. The
+[self-hosting guide](docs/self-hosting.md) walks through each key. With `N8N_RUN_NOW_WEBHOOK_URL`
+empty, **Run now** runs the checks in-process, so you don't need n8n for local development.
+
+To see a regression without waiting for one:
+`pnpm simulate:regression -- --page <page_id>` runs the real detection pipeline with fixture
+PageSpeed results (the banner example above) and writes it to your database.
+
+## Deploy
+
+[docs/self-hosting.md](docs/self-hosting.md): Supabase, Vercel, and n8n on a VPS with Docker and
+HTTPS (Caddy), then [n8n/README.md](n8n/README.md) to import and connect the workflows.
+
+## Tests
+
+| Command                            | What it covers                                                                                                                                                                      |
+| ---------------------------------- | ----------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `pnpm test` / `pnpm test:coverage` | Unit tests (Vitest; PageSpeed and Gemini mocked with MSW and fixtures). `lib/detect` must stay at 100% branch coverage.                                                             |
+| `pnpm test:integration`            | Row-level security (user A can't read or change user B's rows) and the full check-page pipeline against Supabase, with PageSpeed and Gemini replaced by fixtures                    |
+| `pnpm e2e`                         | Playwright: sign-in redirects, create/edit/delete projects, seeded runs, page trends, a detected regression, Mark fixed, AI feedback, plus axe in light and dark mode on every page |
+| `pnpm lighthouse:budget`           | Lighthouse budgets from [lighthouse-budgets.json](lighthouse-budgets.json) against a running production build                                                                       |
+
+Integration, E2E and the signed-in Lighthouse budget create throwaway users in the Supabase
+project from `.env.local` and delete them afterwards. Tests never call PageSpeed or Gemini.
+
+**CI** (GitHub Actions) runs lint, formatting, typecheck, unit tests with the coverage gate and the
+build on every push, then the Lighthouse budget for `/`. The signed-in job (integration, E2E,
+Lighthouse for `/projects/[id]`) is opt-in: add the repository secrets
+`NEXT_PUBLIC_SUPABASE_URL`, `NEXT_PUBLIC_SUPABASE_ANON_KEY`, `SUPABASE_SERVICE_ROLE_KEY`,
+`INTERNAL_API_SECRET` and the repository variable `RUN_E2E=true`. Use a separate Supabase project
+for CI if you can.
 
 ## Scripts
 
-| Script                | What it does                                                                                          |
-| --------------------- | ----------------------------------------------------------------------------------------------------- |
-| `pnpm dev`            | Dev server                                                                                            |
-| `pnpm build`          | Production build                                                                                      |
-| `pnpm lint`           | ESLint (Next + TypeScript + Prettier compat)                                                          |
-| `pnpm format[:check]` | Prettier                                                                                              |
-| `pnpm typecheck`      | `next typegen` + `tsc --noEmit`                                                                       |
-| `pnpm test`           | Vitest unit tests (`tests/unit`)                                                                      |
-| `pnpm test:rls`       | RLS integration tests against the Supabase project in `.env.local` (creates and deletes 2 temp users) |
-| `pnpm e2e`            | Playwright + axe (`tests/e2e`), needs `.env.local`                                                    |
-| `pnpm db:seed`        | Demo user, project, 30 days of runs, one regression                                                   |
+| Script                                                 | What it does                                                                                                 |
+| ------------------------------------------------------ | ------------------------------------------------------------------------------------------------------------ |
+| `pnpm dev` / `pnpm build` / `pnpm start`               | Next.js                                                                                                      |
+| `pnpm lint` / `pnpm format[:check]` / `pnpm typecheck` | ESLint, Prettier, `next typegen` + `tsc`                                                                     |
+| `pnpm db:seed`                                         | Demo user, project, 30 days of runs and one explained regression                                             |
+| `pnpm simulate:regression`                             | Real detection pipeline on one page with fixture PageSpeed results (`--recover`, `--no-ai`)                  |
+| `pnpm explain:regression -- --id <id>`                 | (Re)generate one AI explanation with the real Gemini API                                                     |
+| `pnpm n8n:generate`                                    | Regenerate the n8n workflow JSON from [scripts/generate-n8n-workflows.ts](scripts/generate-n8n-workflows.ts) |
 
-## Notes
+## Stack
+
+Next.js 16 (App Router, Cache Components), TypeScript strict, Tailwind v4, shadcn/ui, Recharts,
+Supabase (Postgres + Auth via `@supabase/ssr`), Zod, Google Gemini (`@google/genai`), n8n,
+Vitest + MSW, Playwright + axe, Lighthouse, GitHub Actions. Full spec: [PRD.md](PRD.md).
+
+## Implementation notes
 
 - **Auth:** `proxy.ts` refreshes the Supabase session and redirects signed-out visitors away from
-  `/projects/*`. The `(app)` layout re-checks with `supabase.auth.getUser()` on the server; that is
-  the real boundary. `/auth/callback` handles both GitHub OAuth and magic-link (PKCE) codes.
-- **RLS:** every table has row-level security keyed on `projects.owner_id = auth.uid()`. Users
-  can only read runs, resources, deploys and alerts; writes come from `/api/internal/*` with the
-  service role. On `regressions`, users may update only `status`, `ai_feedback`, `resolved_at`.
+  `/projects/*`. The `(app)` layout re-checks the session on the server with
+  `supabase.auth.getClaims()` (signature-verified), which is the real boundary. `/auth/callback`
+  handles GitHub OAuth and magic-link (PKCE) codes.
+- **Row-level security:** every table is keyed on `projects.owner_id = auth.uid()`. Users can only
+  read runs, resources, deploys and alerts; writes come from `/api/internal/*` with the service
+  role. On `regressions`, users may update only `status`, `ai_feedback` and `resolved_at`.
 - **Slack webhook secrecy:** `projects.slack_webhook_url` is write-only for signed-in users (column
-  grants), so `select('*')` on `projects` fails for them; always list columns. Read it server-side
-  with the admin client and show a masked value.
+  grants), so `select('*')` on `projects` fails for them; list columns. The UI shows a masked
+  value; only the HMAC-signed `alert-payload` route returns it, to n8n.
+- **Detection** (`lib/detect`, pure functions): baseline = median of the last 5 ok scheduled or
+  deploy runs, excluding runs made while a regression was open, and only from the current
+  Lighthouse version (a version change resets the baseline instead of alerting).
+- **AI:** Gemini via the `v1beta` API with a JSON response schema, validated with Zod, one retry
+  after 2 s; failures fall back to the raw metric changes and resource diff. Daily cap: 50 calls
+  per project, counted as 2 per explanation. The model is configurable with `GEMINI_MODEL`.
+- **Charts:** Recharts loads only on the page-detail route and each chart mounts when scrolled
+  near view; overview sparklines are plain SVG. Chart colours are `--chart-*` tokens in plain hex
+  in `globals.css`, because Recharts writes them into SVG attributes.
+- **Run now** is limited to 10 per hour per user (in memory, per server instance).
 - `lib/supabase/database.types.ts` is hand-written to match the migration; regenerate with
-  `supabase gen types` once you have a running instance.
-- **Internal API (`/api/internal/*`, called by n8n):** every request carries
-  `x-perfwatch-timestamp` (Unix seconds) and `x-perfwatch-signature` = hex HMAC-SHA256 of
-  `` `${timestamp}.${rawBody}` `` with `INTERNAL_API_SECRET` (empty body for GET). Requests older
-  than 5 minutes are rejected. `INTERNAL_API_SECRET` must be at least 32 characters.
-- **PageSpeed key:** create an API key in Google Cloud with the PageSpeed Insights API enabled and
-  set `PAGESPEED_API_KEY`. Without it Google rate-limits almost every request (HTTP 429).
-- **Detection (PRD §7.3):** pure functions in `lib/detect` (100% branch coverage, enforced by
-  `pnpm test:coverage` in CI). `pnpm test:integration` runs the full check-page pipeline against
-  Supabase with PageSpeed replaced by fixtures.
-  `pnpm simulate:regression -- --page <page_id> [--device mobile] [--recover]` does the same on
-  one of your pages, writing real runs and a regression so you can see it in the dashboard; it
-  never calls Google.
-- **AI explanations (PRD §7.4):** new regressions are explained by Gemini (`@google/genai`,
-  `v1beta` API, JSON response schema, validated with Zod, one retry after 2 s). Failures set
-  `ai_status='failed'`; alerts then carry the raw metric changes and resource diff. Daily cap: 50
-  calls per project, counted as 2 per explanation (no call log table). Without
-  `GEMINI_API_KEY`, explanations are skipped. `pnpm explain:regression -- --id <regression_id>`
-  (re)generates one with the real API.
-- **Alerts:** `POST /api/internal/alert-payload` returns Slack Block Kit JSON and an email
-  (subject, HTML, text) for n8n to deliver; `POST /api/internal/alert-log` records each delivery.
-  `PATCH /api/regressions/[id]` backs Mark fixed / Ignore and 👍/👎 feedback.
-- **E2E tests:** `pnpm e2e` creates a throwaway user (random password) with the demo project in
-  the Supabase project from `.env.local`, runs the public and signed-in suites (axe in light and
-  dark mode on every dashboard page), then deletes the user. Without `.env.local` the signed-in
-  suite is skipped. `SCREENSHOTS=1 pnpm e2e --project=signed-in screenshots` refreshes
-  `public/screenshots/page-detail.png` (used on the landing page).
-- **Charts:** Recharts loads only on the page-detail route (dynamic import) and each chart mounts
-  when scrolled near view. The overview sparklines are plain SVG. Chart colours live in
-  `globals.css` as `--chart-*` tokens in plain hex, since Recharts writes them into SVG attributes.
-- **Run now:** with `N8N_RUN_NOW_WEBHOOK_URL` set, the app signs `{project_id}` and posts it to
-  n8n. In development with it empty, the app runs the checks itself after responding. Limited to
-  10 per hour per user (in memory, per server instance).
+  `supabase gen types` if you change the schema.
