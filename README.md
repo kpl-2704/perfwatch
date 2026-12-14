@@ -143,3 +143,7 @@ Vitest + MSW, Playwright + axe, Lighthouse, GitHub Actions. Full spec: [PRD.md](
 - **Run now** is limited to 10 per hour per user (in memory, per server instance).
 - `lib/supabase/database.types.ts` is hand-written to match the migration; regenerate with
   `supabase gen types` if you change the schema.
+
+## License
+
+[MIT](LICENSE)
