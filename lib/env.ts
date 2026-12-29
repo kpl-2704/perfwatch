@@ -62,6 +62,18 @@ export function geminiConfig(): { apiKey: string; model: string } | undefined {
   return { apiKey, model: process.env.GEMINI_MODEL || "gemini-3.5-flash-lite" };
 }
 
+/**
+ * Resend, for alert emails sent by the app (built-in scheduler). undefined =
+ * email alerts are off. The default sender is Resend's test address, which only
+ * delivers to the email of the Resend account itself.
+ */
+export function resendConfig(): { apiKey: string; from: string } | undefined {
+  assertServer("resendConfig");
+  const apiKey = process.env.RESEND_API_KEY;
+  if (!apiKey) return undefined;
+  return { apiKey, from: process.env.ALERT_EMAIL_FROM || "PerfWatch <onboarding@resend.dev>" };
+}
+
 /** Public base URL of the app, without trailing slash. */
 export function appUrl(): string {
   assertServer("appUrl");

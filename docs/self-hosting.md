@@ -2,13 +2,22 @@
 
 PerfWatch has three parts. You need all three for scheduled checks and alerts.
 
-| Part            | Runs on                                              | Does                                                        |
-| --------------- | ---------------------------------------------------- | ----------------------------------------------------------- |
-| Next.js app     | [Vercel](https://vercel.com) (or any Node host)      | Dashboard, PageSpeed calls, detection, AI, alert formatting |
-| Database + auth | [Supabase](https://supabase.com)                     | Postgres with row-level security, sign-in                   |
-| Automation      | [n8n](https://n8n.io) on a small VPS (Docker, HTTPS) | Every-15-minute scheduler, page loops, alert delivery       |
+| Part            | Runs on                                             | Does                                                        |
+| --------------- | --------------------------------------------------- | ----------------------------------------------------------- |
+| Next.js app     | [Vercel](https://vercel.com) (or any Node host)     | Dashboard, PageSpeed calls, detection, AI, alert formatting |
+| Database + auth | [Supabase](https://supabase.com)                    | Postgres with row-level security, sign-in                   |
+| Automation      | A Supabase timer, or [n8n](https://n8n.io) on a VPS | Every-15-minute scheduler, page loops, alert delivery       |
 
-Plan about an hour. Order: **Supabase → API keys → Vercel → n8n → connect them → test.**
+For the automation part, pick **one**:
+
+- **Built-in scheduler (simplest, no server):** a Supabase timer calls the app every 15 minutes, and
+  the app runs the checks and sends the alerts itself. See [section 4](#4-built-in-scheduler-no-server).
+- **n8n:** the workflows in `n8n/`, if you want to see and extend the automation in n8n. See
+  [section 5](#5-n8n-on-a-vps-docker--https).
+
+Don't run both, or every page is checked twice.
+
+Order: **Supabase → API keys → Vercel → scheduler (built-in or n8n) → test.**
 
 ---
 
@@ -58,7 +67,7 @@ Plan about an hour. Order: **Supabase → API keys → Vercel → n8n → connec
    | `GEMINI_MODEL`                  | `gemini-3.5-flash-lite`                                             |
    | `INTERNAL_API_SECRET`           | from step 2                                                         |
    | `APP_URL`                       | `https://perfwatch.example.com` (your final URL, no trailing slash) |
-   | `N8N_RUN_NOW_WEBHOOK_URL`       | leave empty for now; set in step 5                                  |
+   | `N8N_RUN_NOW_WEBHOOK_URL`       | leave empty for now; set in section 6 (n8n only)                    |
 
 3. **Region**: `vercel.json` runs functions in Mumbai (`bom1`). Change `regions` to the one closest to
    your Supabase project.
@@ -74,7 +83,37 @@ Plan about an hour. Order: **Supabase → API keys → Vercel → n8n → connec
 Other hosts work too: run `pnpm build && pnpm start` on Node 22.13+ behind HTTPS with the same
 environment variables.
 
-## 4. n8n on a VPS (Docker + HTTPS)
+## 4. Built-in scheduler (no server)
+
+1. **Email alerts** (optional): add `RESEND_API_KEY` in Vercel (Production) and redeploy. Without
+   your own domain, Resend's test sender only delivers to your Resend account's email. To email
+   anyone else, verify a domain in Resend and set `ALERT_EMAIL_FROM`, e.g.
+   `PerfWatch <alerts@yourdomain.com>`. Slack alerts need no key, only the project's webhook.
+2. Leave `N8N_RUN_NOW_WEBHOOK_URL` empty. **Run now** then starts the checks from the app.
+3. With `INTERNAL_API_SECRET` in `.env.local` the same as in Vercel, run:
+
+   ```sh
+   node scripts/scheduler-sql.mjs https://perfwatch.example.com
+   ```
+
+   This copies [supabase/optional/scheduler.sql](../supabase/optional/scheduler.sql) to your
+   clipboard with the URL and secret filled in. Paste it into the Supabase **SQL Editor** and click
+   **Run**, then delete the saved query, because it contains the secret. The secret itself is kept
+   encrypted in Supabase Vault.
+
+The script ends with a test call. To see recent responses (expect status 200):
+
+```sql
+select status_code, content, error_msg, created from net._http_response order by id desc limit 5;
+```
+
+To stop the scheduler: `select cron.unschedule('perfwatch-scheduler');`. Failed checks and
+undelivered alerts are written to the Vercel logs.
+
+## 5. n8n on a VPS (Docker + HTTPS)
+
+The files below are also in [deploy/n8n/](../deploy/n8n), with a `setup.sh` that does steps 1–4 on
+Ubuntu, using a free `sslip.io` hostname if you don't have a domain.
 
 Any small VPS works (1 vCPU, 1–2 GB RAM). You need a DNS record such as `n8n.example.com`
 pointing at it, and ports 80 and 443 open.
@@ -146,7 +185,7 @@ The PerfWatch workflows don't use Code nodes, so n8n's task-runner settings
 (`N8N_RUNNERS_MODE`, `NODE_FUNCTION_ALLOW_BUILTIN`, `N8N_BLOCK_ENV_ACCESS_IN_NODE`) can stay at
 their defaults.
 
-## 5. Connect n8n and the app
+## 6. Connect n8n and the app
 
 Follow [n8n/README.md](../n8n/README.md): create the two credentials, import the four
 workflows (the files are already mounted at `/files/workflows`), edit the `Settings` nodes,
@@ -158,13 +197,13 @@ N8N_RUN_NOW_WEBHOOK_URL=https://n8n.example.com/webhook/perfwatch-run-now
 
 and redeploy the app.
 
-## 6. Test a scheduled check end to end
+## 7. Test a scheduled check end to end
 
 1. Sign in to the app and add a site (or seed the demo project).
-2. Click **Run now** on the project. n8n → **Executions** shows W3 then W2; the project page
+2. Click **Run now** on the project. With n8n, **Executions** shows W3 then W2. The project page
    shows new runs within a minute or two.
 3. In the project's **Settings**, set **Daily check time** to the next quarter hour in the
-   project's time zone and save. Within 15 minutes n8n → Executions shows W1 → W2, and new runs
+   project's time zone and save. Within 15 minutes (with n8n, Executions shows W1 → W2) new runs
    appear with trigger "Scheduled" in the page's run history.
 4. Set the time back to your preferred hour.
 
@@ -179,10 +218,12 @@ and redeploy the app.
 
 ## Troubleshooting
 
-| Symptom                                           | Likely cause                                                                                                         |
-| ------------------------------------------------- | -------------------------------------------------------------------------------------------------------------------- |
-| n8n executions fail with 401 on `/api/internal/*` | `INTERNAL_API_SECRET` in the app differs from the n8n credential, or the server clocks differ by more than 5 minutes |
-| Run now returns "Couldn't start the check"        | `N8N_RUN_NOW_WEBHOOK_URL` is wrong, W3 isn't published, or n8n isn't reachable over HTTPS                            |
-| Runs fail with "PageSpeed HTTP 429"               | `PAGESPEED_API_KEY` missing or over its quota                                                                        |
-| Regressions say "AI explanation unavailable"      | `GEMINI_API_KEY` missing, the model is overloaded (try another `GEMINI_MODEL`), or the 50-per-day cap was reached    |
-| Magic-link sign-in lands back on /login           | The redirect URLs in Supabase don't include your `APP_URL`                                                           |
+| Symptom                                            | Likely cause                                                                                                         |
+| -------------------------------------------------- | -------------------------------------------------------------------------------------------------------------------- |
+| n8n executions fail with 401 on `/api/internal/*`  | `INTERNAL_API_SECRET` in the app differs from the n8n credential, or the server clocks differ by more than 5 minutes |
+| Built-in scheduler: `net._http_response` shows 401 | The secret in Supabase Vault differs from `INTERNAL_API_SECRET` in Vercel. Re-run section 4, step 3                  |
+| Built-in scheduler: no email                       | `RESEND_API_KEY` missing, or the test sender was used for someone other than the Resend account owner                |
+| Run now returns "Couldn't start the check"         | `N8N_RUN_NOW_WEBHOOK_URL` is wrong, W3 isn't published, or n8n isn't reachable over HTTPS                            |
+| Runs fail with "PageSpeed HTTP 429"                | `PAGESPEED_API_KEY` missing or over its quota                                                                        |
+| Regressions say "AI explanation unavailable"       | `GEMINI_API_KEY` missing, the model is overloaded (try another `GEMINI_MODEL`), or the 50-per-day cap was reached    |
+| Magic-link sign-in lands back on /login            | The redirect URLs in Supabase don't include your `APP_URL`                                                           |

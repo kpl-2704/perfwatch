@@ -2,6 +2,7 @@ import { after, NextResponse, type NextRequest } from "next/server";
 import { z } from "zod";
 import { checkPage, projectPagePairs } from "@/lib/checks/check-page";
 import { internalApiSecret, n8nRunNowWebhookUrl } from "@/lib/env";
+import { dispatchChecks } from "@/lib/schedule/dispatch";
 import { signedHeaders } from "@/lib/security/internal-auth";
 import { SlidingWindowLimiter } from "@/lib/security/rate-limit";
 import { createClient } from "@/lib/supabase/server";
@@ -9,11 +10,12 @@ import { createClient } from "@/lib/supabase/server";
 /**
  * POST /api/projects/[id]/run  ("Run now", PRD §7.6)
  * Session + ownership (RLS), 10 per hour per user, then asks n8n to run W2
- * with a signed {project_id}. In development with no N8N_RUN_NOW_WEBHOOK_URL,
- * runs the checks in-process after responding (PRD Phase 3).
+ * with a signed {project_id}. With no N8N_RUN_NOW_WEBHOOK_URL, the app does it
+ * itself after responding: one request per check in production (built-in
+ * scheduler), in-process in development (PRD Phase 3).
  */
 
-// Dev mode runs every page × device sequentially after the response.
+// Without n8n, checks are started (or, in dev, run) after the response.
 export const maxDuration = 300;
 
 const limiter = new SlidingWindowLimiter(10, 60 * 60 * 1000);
@@ -73,15 +75,27 @@ export async function POST(_req: NextRequest, ctx: RouteContext<"/api/projects/[
     return NextResponse.json({ mode: "n8n", started_at: startedAt }, { status: 202 });
   }
 
+  const pairs = await projectPagePairs(project.id);
+
   if (process.env.NODE_ENV === "production") {
+    try {
+      internalApiSecret();
+    } catch {
+      console.error("INTERNAL_API_SECRET is missing or too short");
+      return NextResponse.json({ error: "Server misconfigured" }, { status: 500 });
+    }
+    after(() =>
+      dispatchChecks(
+        pairs.map((p) => ({ page_id: p.page_id, device: p.device, trigger: "manual" })),
+      ),
+    );
     return NextResponse.json(
-      { error: "Run now isn't configured (N8N_RUN_NOW_WEBHOOK_URL is empty)." },
-      { status: 503 },
+      { mode: "direct", checks: pairs.length, started_at: startedAt },
+      { status: 202 },
     );
   }
 
   // Development: run the checks here, after the response is sent.
-  const pairs = await projectPagePairs(project.id);
   after(async () => {
     for (const p of pairs) {
       try {

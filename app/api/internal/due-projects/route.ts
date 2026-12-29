@@ -1,6 +1,6 @@
 import { NextResponse } from "next/server";
 import { z } from "zod";
-import { isDue } from "@/lib/schedule/due";
+import { dueProjectIds } from "@/lib/data/due-projects";
 import { withInternalAuth } from "@/lib/security/internal-route";
 import { createAdminClient } from "@/lib/supabase/admin";
 
@@ -19,18 +19,11 @@ export const GET = withInternalAuth(async (request) => {
   if (!window.success) {
     return NextResponse.json({ error: "window must be 1–60 minutes" }, { status: 400 });
   }
-
-  const { data, error } = await createAdminClient()
-    .from("projects")
-    .select("id, check_time, timezone");
-  if (error) {
-    console.error("due-projects query failed", error.message);
+  try {
+    const ids = await dueProjectIds(createAdminClient(), window.data);
+    return NextResponse.json(ids.map((project_id) => ({ project_id })));
+  } catch (err) {
+    console.error("due-projects failed", err);
     return NextResponse.json({ error: "Database error" }, { status: 500 });
   }
-
-  const now = new Date();
-  const due = data
-    .filter((p) => isDue(p.check_time, p.timezone, now, window.data))
-    .map((p) => ({ project_id: p.id }));
-  return NextResponse.json(due);
 });

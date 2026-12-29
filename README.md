@@ -55,6 +55,10 @@ flowchart LR
 4. When the median of the last three checks is back within every threshold, the regression closes
    itself and a "recovered" alert goes out.
 
+**Without n8n:** a [Supabase timer](supabase/optional/scheduler.sql) can call the app every 15
+minutes instead. The app then starts each check in its own request and sends the Slack and email
+alerts itself, using the same detection code. The live demo runs this way.
+
 Every request to `/api/internal/*` carries an HMAC-SHA256 signature over `timestamp.body` and is
 rejected if it's older than 5 minutes.
 

@@ -19,6 +19,8 @@ const VARS = {
   GEMINI_API_KEY: [false, false],
   GEMINI_MODEL: [false, true],
   N8N_RUN_NOW_WEBHOOK_URL: [false, false],
+  RESEND_API_KEY: [false, false],
+  ALERT_EMAIL_FROM: [false, true],
   APP_URL: [true, true],
 };
 
