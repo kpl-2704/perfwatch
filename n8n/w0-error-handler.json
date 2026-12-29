@@ -16,9 +16,21 @@
         "assignments": {
           "assignments": [
             {
-              "id": "5a70e07c-5407-4bf4-a80b-53146a3c1aec",
+              "id": "2da427a5-8bda-48d4-a6ef-6748a01e9fbf",
               "name": "admin_slack_webhook_url",
-              "value": "https://hooks.slack.com/services/REPLACE/ME/NOW",
+              "value": "",
+              "type": "string"
+            },
+            {
+              "id": "12177d8b-37be-425c-a658-9971ac1b3be1",
+              "name": "admin_email",
+              "value": "",
+              "type": "string"
+            },
+            {
+              "id": "dc49124d-26f5-423d-aa38-fdff17909eed",
+              "name": "email_from",
+              "value": "PerfWatch <onboarding@resend.dev>",
               "type": "string"
             }
           ]
@@ -31,8 +43,39 @@
       "type": "n8n-nodes-base.set",
       "typeVersion": 3.4,
       "position": [220, 0],
-      "notes": "Edit after import: an incoming-webhook URL for your own admin Slack channel.",
+      "notes": "Edit after import: fill in admin_slack_webhook_url (your own Slack incoming webhook), admin_email, or both. Empty ones are skipped. Email uses the Resend credential.",
       "notesInFlow": true
+    },
+    {
+      "parameters": {
+        "conditions": {
+          "options": {
+            "caseSensitive": true,
+            "leftValue": "",
+            "typeValidation": "strict",
+            "version": 2
+          },
+          "conditions": [
+            {
+              "id": "01923cc6-fc4f-4272-ac9f-23999554c289",
+              "leftValue": "={{ Boolean($json.admin_slack_webhook_url) }}",
+              "rightValue": "",
+              "operator": {
+                "type": "boolean",
+                "operation": "true",
+                "singleValue": true
+              }
+            }
+          ],
+          "combinator": "and"
+        },
+        "options": {}
+      },
+      "id": "c9a102c8-d8ac-4f2f-a810-46356602a65f",
+      "name": "Slack set up?",
+      "type": "n8n-nodes-base.if",
+      "typeVersion": 2.2,
+      "position": [440, -100]
     },
     {
       "parameters": {
@@ -41,7 +84,7 @@
         "sendBody": true,
         "contentType": "json",
         "specifyBody": "json",
-        "jsonBody": "={{ JSON.stringify({ text: ':warning: PerfWatch n8n workflow \"' + ($json.workflow?.name ?? 'unknown') + '\" failed at node \"' + ($json.execution?.lastNodeExecuted ?? 'unknown') + '\": ' + ($json.execution?.error?.message ?? 'no message') + ($json.execution?.url ? '\\n' + $json.execution.url : '') }) }}",
+        "jsonBody": "={{ JSON.stringify({ text: ':warning: ' + 'PerfWatch n8n workflow \"' + ($json.workflow?.name ?? 'unknown') + '\" failed at node \"' + ($json.execution?.lastNodeExecuted ?? 'unknown') + '\": ' + ($json.execution?.error?.message ?? 'no message') + ($json.execution?.url ? '\\n' + $json.execution.url : '') }) }}",
         "options": {
           "timeout": 15000
         }
@@ -50,7 +93,64 @@
       "name": "Post to admin Slack",
       "type": "n8n-nodes-base.httpRequest",
       "typeVersion": 4.2,
-      "position": [440, 0]
+      "position": [660, -100]
+    },
+    {
+      "parameters": {
+        "conditions": {
+          "options": {
+            "caseSensitive": true,
+            "leftValue": "",
+            "typeValidation": "strict",
+            "version": 2
+          },
+          "conditions": [
+            {
+              "id": "51aa35cf-a1f6-458a-af30-7dc01ce678b4",
+              "leftValue": "={{ Boolean($json.admin_email) }}",
+              "rightValue": "",
+              "operator": {
+                "type": "boolean",
+                "operation": "true",
+                "singleValue": true
+              }
+            }
+          ],
+          "combinator": "and"
+        },
+        "options": {}
+      },
+      "id": "9c7d5eb4-27ac-4767-a8e7-efc1aaaa842e",
+      "name": "Email set up?",
+      "type": "n8n-nodes-base.if",
+      "typeVersion": 2.2,
+      "position": [440, 100]
+    },
+    {
+      "parameters": {
+        "method": "POST",
+        "url": "https://api.resend.com/emails",
+        "authentication": "genericCredentialType",
+        "genericAuthType": "httpHeaderAuth",
+        "sendBody": true,
+        "contentType": "json",
+        "specifyBody": "json",
+        "jsonBody": "={{ JSON.stringify({ from: $json.email_from, to: [$json.admin_email], subject: 'PerfWatch: n8n workflow failed', text: 'PerfWatch n8n workflow \"' + ($json.workflow?.name ?? 'unknown') + '\" failed at node \"' + ($json.execution?.lastNodeExecuted ?? 'unknown') + '\": ' + ($json.execution?.error?.message ?? 'no message') + ($json.execution?.url ? '\\n' + $json.execution.url : '') }) }}",
+        "options": {
+          "timeout": 15000
+        }
+      },
+      "id": "fab278e4-4139-4f38-aa3f-a6a096fef195",
+      "name": "Email admin (Resend)",
+      "type": "n8n-nodes-base.httpRequest",
+      "typeVersion": 4.2,
+      "position": [660, 100],
+      "credentials": {
+        "httpHeaderAuth": {
+          "id": "PwResendApiKey01",
+          "name": "Resend API key"
+        }
+      }
     }
   ],
   "connections": {
@@ -69,7 +169,34 @@
       "main": [
         [
           {
+            "node": "Slack set up?",
+            "type": "main",
+            "index": 0
+          },
+          {
+            "node": "Email set up?",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Slack set up?": {
+      "main": [
+        [
+          {
             "node": "Post to admin Slack",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Email set up?": {
+      "main": [
+        [
+          {
+            "node": "Email admin (Resend)",
             "type": "main",
             "index": 0
           }

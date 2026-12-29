@@ -1,0 +1,41 @@
+# n8n for PerfWatch, behind Caddy (automatic HTTPS). Used by setup.sh; see
+# docs/self-hosting.md. N8N_HOST and N8N_ENCRYPTION_KEY come from .env.
+services:
+  n8n:
+    # The version the workflows were tested with. Re-test before upgrading.
+    image: docker.n8n.io/n8nio/n8n:2.50.8
+    restart: unless-stopped
+    environment:
+      N8N_HOST: ${N8N_HOST}
+      N8N_PROTOCOL: https
+      N8N_PORT: "5678"
+      N8N_WEBHOOK_URL: https://${N8N_HOST}/
+      N8N_PROXY_HOPS: "1"
+      N8N_ENCRYPTION_KEY: ${N8N_ENCRYPTION_KEY}
+      GENERIC_TIMEZONE: ${TZ:-UTC}
+      N8N_DIAGNOSTICS_ENABLED: "false"
+      N8N_PERSONALIZATION_ENABLED: "false"
+      EXECUTIONS_DATA_PRUNE: "true"
+      EXECUTIONS_DATA_MAX_AGE: "168"
+      NODE_ENV: production
+    volumes:
+      - n8n_data:/home/node/.n8n
+      - ./workflows:/files/workflows:ro
+  caddy:
+    image: caddy:2
+    restart: unless-stopped
+    environment:
+      N8N_HOST: ${N8N_HOST}
+    ports:
+      - "80:80"
+      - "443:443"
+    volumes:
+      - ./Caddyfile:/etc/caddy/Caddyfile:ro
+      - caddy_data:/data
+      - caddy_config:/config
+    depends_on:
+      - n8n
+volumes:
+  n8n_data:
+  caddy_data:
+  caddy_config:

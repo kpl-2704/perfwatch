@@ -234,6 +234,12 @@ function signedCall(
   return [build, call];
 }
 
+/**
+ * Resend's test sender: works without a verified domain, but Resend then only
+ * delivers to the email address of the Resend account itself.
+ */
+const DEFAULT_EMAIL_FROM = "PerfWatch <onboarding@resend.dev>";
+
 const SETTINGS_NOTE =
   "Edit after import: app_url is your PerfWatch URL (no trailing slash), e.g. https://perfwatch.example.com";
 
@@ -248,28 +254,72 @@ function w0() {
     3.4,
     [220, 0],
     setNode(
-      { admin_slack_webhook_url: { value: "https://hooks.slack.com/services/REPLACE/ME/NOW" } },
+      {
+        admin_slack_webhook_url: { value: "" },
+        admin_email: { value: "" },
+        email_from: { value: DEFAULT_EMAIL_FROM },
+      },
       true,
     ),
     {
-      notes: "Edit after import: an incoming-webhook URL for your own admin Slack channel.",
+      notes:
+        "Edit after import: fill in admin_slack_webhook_url (your own Slack incoming webhook), admin_email, or both. Empty ones are skipped. Email uses the Resend credential.",
       notesInFlow: true,
     },
   );
-  const message =
-    "':warning: PerfWatch n8n workflow \"' + ($json.workflow?.name ?? 'unknown') + '\" failed at node \"' + " +
+  const failure =
+    "'PerfWatch n8n workflow \"' + ($json.workflow?.name ?? 'unknown') + '\" failed at node \"' + " +
     "($json.execution?.lastNodeExecuted ?? 'unknown') + '\": ' + ($json.execution?.error?.message ?? 'no message') + " +
     "($json.execution?.url ? '\\n' + $json.execution.url : '')";
-  const post = wf.add("Post to admin Slack", "n8n-nodes-base.httpRequest", 4.2, [440, 0], {
+
+  const slackOn = wf.add(
+    "Slack set up?",
+    "n8n-nodes-base.if",
+    2.2,
+    [440, -100],
+    ifNode("Boolean($json.admin_slack_webhook_url)", "w0-slack-on"),
+  );
+  const post = wf.add("Post to admin Slack", "n8n-nodes-base.httpRequest", 4.2, [660, -100], {
     method: "POST",
     url: expr("$json.admin_slack_webhook_url"),
     sendBody: true,
     contentType: "json",
     specifyBody: "json",
-    jsonBody: expr(`JSON.stringify({ text: ${message} })`),
+    jsonBody: expr(`JSON.stringify({ text: ':warning: ' + ${failure} })`),
     options: { timeout: 15000 },
   });
-  wf.chain(trigger, settings, post);
+  const emailOn = wf.add(
+    "Email set up?",
+    "n8n-nodes-base.if",
+    2.2,
+    [440, 100],
+    ifNode("Boolean($json.admin_email)", "w0-email-on"),
+  );
+  const email = wf.add(
+    "Email admin (Resend)",
+    "n8n-nodes-base.httpRequest",
+    4.2,
+    [660, 100],
+    {
+      method: "POST",
+      url: "https://api.resend.com/emails",
+      authentication: "genericCredentialType",
+      genericAuthType: "httpHeaderAuth",
+      sendBody: true,
+      contentType: "json",
+      specifyBody: "json",
+      jsonBody: expr(
+        `JSON.stringify({ from: $json.email_from, to: [$json.admin_email], subject: 'PerfWatch: n8n workflow failed', text: ${failure} })`,
+      ),
+      options: { timeout: 15000 },
+    },
+    { credentials: { httpHeaderAuth: CREDENTIALS.resend } },
+  );
+  wf.connect(trigger, settings);
+  wf.connect(settings, slackOn);
+  wf.connect(settings, emailOn);
+  wf.connect(slackOn, post, 0);
+  wf.connect(emailOn, email, 0);
   return wf.toJSON({});
 }
 
@@ -337,12 +387,12 @@ function w2() {
     setNode(
       {
         app_url: { value: "http://localhost:3000" },
-        email_from: { value: "PerfWatch <alerts@example.com>" },
+        email_from: { value: DEFAULT_EMAIL_FROM },
       },
       true,
     ),
     {
-      notes: `${SETTINGS_NOTE}. email_from must be a sender on a domain verified in Resend.`,
+      notes: `${SETTINGS_NOTE}. email_from: the default Resend test sender only delivers to your own Resend account email; use a sender on a domain verified in Resend to email anyone else.`,
       notesInFlow: true,
     },
   );

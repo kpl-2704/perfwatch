@@ -61,12 +61,13 @@ docker compose exec n8n n8n import:workflow --separate --input=/files/workflows
 
 ## 4. Edit the settings nodes
 
-| Workflow | Node       | Field                     | Set to                                                        |
-| -------- | ---------- | ------------------------- | ------------------------------------------------------------- |
-| W1       | `Settings` | `app_url`                 | Your app URL, no trailing slash                               |
-| W2       | `Settings` | `app_url`                 | Same as above                                                 |
-| W2       | `Settings` | `email_from`              | e.g. `PerfWatch <alerts@yourdomain.com>` (verified in Resend) |
-| W0       | `Settings` | `admin_slack_webhook_url` | An incoming-webhook URL for your own admin channel            |
+| Workflow | Node       | Field                       | Set to                                                        |
+| -------- | ---------- | --------------------------- | ------------------------------------------------------------- |
+| W1       | `Settings` | `app_url`                   | Your app URL, no trailing slash                               |
+| W2       | `Settings` | `app_url`                   | Same as above                                                 |
+| W2       | `Settings` | `email_from`                | e.g. `PerfWatch <alerts@yourdomain.com>` (verified in Resend) |
+| W0       | `Settings` | `admin_slack_webhook_url`   | Optional: an incoming-webhook URL for your own admin channel  |
+| W0       | `Settings` | `admin_email`, `email_from` | Optional: get workflow errors by email through Resend         |
 
 Then, in **W1, W2 and W3 → ⋯ → Settings → Error workflow**, check it is
 "PerfWatch W0 - Error alerts" (set by the import; re-select it if the ids changed).

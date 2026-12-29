@@ -24,9 +24,9 @@
               "type": "string"
             },
             {
-              "id": "7815da36-2692-4fec-a5da-2caf1a57ac3e",
+              "id": "dc49124d-26f5-423d-aa38-fdff17909eed",
               "name": "email_from",
-              "value": "PerfWatch <alerts@example.com>",
+              "value": "PerfWatch <onboarding@resend.dev>",
               "type": "string"
             }
           ]
@@ -39,7 +39,7 @@
       "type": "n8n-nodes-base.set",
       "typeVersion": 3.4,
       "position": [220, 300],
-      "notes": "Edit after import: app_url is your PerfWatch URL (no trailing slash), e.g. https://perfwatch.example.com. email_from must be a sender on a domain verified in Resend.",
+      "notes": "Edit after import: app_url is your PerfWatch URL (no trailing slash), e.g. https://perfwatch.example.com. email_from: the default Resend test sender only delivers to your own Resend account email; use a sender on a domain verified in Resend to email anyone else.",
       "notesInFlow": true
     },
     {

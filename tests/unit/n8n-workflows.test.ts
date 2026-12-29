@@ -98,6 +98,31 @@ describe("n8n workflow files", () => {
     ]);
   });
 
+  it("send W0 error alerts to each admin channel only when it's filled in", () => {
+    const w0 = onDisk["w0-error-handler.json"]!;
+    const settings = w0.nodes.find((n) => n.name === "Settings")!;
+    const fields = Object.fromEntries(
+      (
+        settings.parameters.assignments as { assignments: { name: string; value: string }[] }
+      ).assignments.map((a) => [a.name, a.value]),
+    );
+    // No placeholder that would fail on every error: empty means "skip".
+    expect(fields).toMatchObject({ admin_slack_webhook_url: "", admin_email: "" });
+    expect(w0.connections["Settings"]!.main[0]!.map((t) => t.node).sort()).toEqual([
+      "Email set up?",
+      "Slack set up?",
+    ]);
+    expect(w0.connections["Slack set up?"]!.main).toEqual([
+      [{ node: "Post to admin Slack", type: "main", index: 0 }],
+    ]);
+    expect(w0.connections["Email set up?"]!.main).toEqual([
+      [{ node: "Email admin (Resend)", type: "main", index: 0 }],
+    ]);
+    const email = w0.nodes.find((n) => n.name === "Email admin (Resend)")!;
+    expect(email.parameters.url).toBe("https://api.resend.com/emails");
+    expect(email.credentials).toEqual({ httpHeaderAuth: CREDENTIALS.resend });
+  });
+
   it("route errors in W1–W3 to W0", () => {
     for (const wf of Object.values(onDisk)) {
       if (wf.id === WORKFLOW_IDS.w0) continue;
